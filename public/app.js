@@ -32,6 +32,7 @@ const userChip = document.getElementById('user-chip');
 const userIdentifier = document.getElementById('user-Identifier');
 const logoutBtn = document.getElementById('logout-btn');
 
+const searchBarWrapper = document.getElementById('search-bar-wrapper');
 const searchInput = document.getElementById('medicine-search-input');
 const searchBtn = document.getElementById('search-btn');
 const basicStrip = document.getElementById('basic-descriptions-strip');
@@ -46,6 +47,8 @@ const closeChatBtn = document.getElementById('close-chat-btn');
 const chatForm = document.getElementById('chat-form');
 const chatInput = document.getElementById('chat-input');
 const chatMessages = document.getElementById('chat-messages');
+
+let isChatClosing = false;
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -62,7 +65,7 @@ function setAuthMessage(text, isError = false) {
 }
 
 // ============================================================================
-// FIREBASE AUTHENTICATION (GOOGLE SIGN-IN + SESSION PERSISTENCE)
+// FIREBASE AUTHENTICATION (GOOGLE SIGN-IN ONLY + SESSION PERSISTENCE)
 // ============================================================================
 function mapFirebaseError(error) {
   const code = error?.code || '';
@@ -70,7 +73,7 @@ function mapFirebaseError(error) {
     return 'Google Sign-In popup was closed before completing login. Click "Continue with Google" to try again.';
   }
   if (code === 'auth/popup-blocked') {
-    return 'Popup was blocked by your browser. Please allow popups for this site and try again.';
+    return 'Popup was blocked by your browser. Please allow popups for this site and click "Continue with Google" again.';
   }
   if (code === 'auth/cancelled-popup-request') {
     return 'Sign-in request was cancelled. Please try again.';
@@ -186,14 +189,39 @@ function requestRealGeolocation() {
 }
 
 // ============================================================================
-// DYNAMIC MEDICINE RECOMMENDATIONS (ROTATING + CACHED)
+// DYNAMIC MEDICINE RECOMMENDATIONS WITH 3D PAGE-TURN ROTATION
 // ============================================================================
 const REC_STORAGE_KEY = 'medipulse_last_rec_ids';
 
-async function loadRecommendations() {
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function triggerPageFlipOut() {
+  if (!basicStrip) return;
+  basicStrip.classList.remove('is-flipping-in');
+  void basicStrip.offsetWidth;
+  basicStrip.classList.add('is-flipping-out');
+}
+
+function triggerPageFlipIn() {
+  if (!basicStrip) return;
+  basicStrip.classList.remove('is-flipping-out');
+  basicStrip.classList.remove('is-flipping-in');
+  void basicStrip.offsetWidth;
+  basicStrip.classList.add('is-flipping-in');
+}
+
+async function loadRecommendations(animateTurn = false) {
   if (!basicStrip) return;
   refreshRecBtn.disabled = true;
-  basicStrip.innerHTML = `<div class="basic-pill-card"><p class="rec-meta-line">Loading rotating clinical &amp; Ayurvedic reference cards...</p></div>`;
+
+  if (animateTurn) {
+    triggerPageFlipOut();
+    await sleep(240);
+  } else {
+    basicStrip.innerHTML = `<div class="basic-pill-card"><p class="rec-meta-line">Loading rotating clinical &amp; Ayurvedic reference cards...</p></div>`;
+  }
 
   try {
     const previousIds = sessionStorage.getItem(REC_STORAGE_KEY) || '';
@@ -207,6 +235,7 @@ async function loadRecommendations() {
 
     if (list.length === 0) {
       basicStrip.innerHTML = `<div class="basic-pill-card"><p class="rec-meta-line">No reference recommendations available at the moment.</p></div>`;
+      triggerPageFlipIn();
       return;
     }
 
@@ -244,22 +273,25 @@ async function loadRecommendations() {
         }
       });
     });
+
+    triggerPageFlipIn();
   } catch (err) {
     basicStrip.innerHTML = `
       <div class="basic-pill-card">
         <p class="rec-meta-line">Unable to load medicine recommendations right now. Click "Rotate List" to retry.</p>
       </div>`;
+    triggerPageFlipIn();
   } finally {
     refreshRecBtn.disabled = false;
   }
 }
 
 if (refreshRecBtn) {
-  refreshRecBtn.addEventListener('click', () => loadRecommendations());
+  refreshRecBtn.addEventListener('click', () => loadRecommendations(true));
 }
 
 // ============================================================================
-// UNIVERSAL CONVERSATIONAL MEDICAL AI SEARCH (STRUCTURED BLOCK LAYOUT)
+// UNIVERSAL CONVERSATIONAL MEDICAL AI SEARCH ENGINE
 // ============================================================================
 function clearSearchResults() {
   lastSearchPayload = null;
@@ -274,9 +306,9 @@ async function searchAI(query, isFollowUp = false) {
   const cleanQuery = (query || '').trim();
   if (!cleanQuery) {
     resultsContainer.innerHTML = `
-      <div class="med-detail-card">
+      <div class="med-detail-card result-stagger-item" style="--stagger-idx:0;">
         <h3>Ask any medical or healthcare question</h3>
-        <p style="margin-top:0.4rem;color:var(--text-muted);">Search Allopathic or Ayurvedic medicines (e.g., Dolo 650, Arsh Kalp, Ashwagandha), medical devices (BP machine), symptoms (weakness, sugar problem), sexual health, or pet healthcare.</p>
+        <p>Search Allopathic or Ayurvedic medicines (e.g., Dolo 650, Arsh Kalp, Ashwagandha), medical devices (BP machine), symptoms (weakness, sugar problem), sexual health, or pet healthcare.</p>
       </div>`;
     return;
   }
@@ -288,10 +320,11 @@ async function searchAI(query, isFollowUp = false) {
   const historySnapshot = [...searchConversationHistory];
 
   searchBtn.disabled = true;
-  resultsContainer.innerHTML = `<div class="med-detail-card"><h3>Analyzing "${escapeHtml(cleanQuery)}" via Universal Medical AI...</h3></div>`;
+  searchBarWrapper?.classList.add('is-submitting');
+  resultsContainer.innerHTML = `<div class="med-detail-card search-loading-card"><h3>Understanding "${escapeHtml(cleanQuery)}" via Universal Medical AI...</h3></div>`;
 
   try {
-    let resp = await fetch('/api/search', {
+    const resp = await fetch('/api/search', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -299,22 +332,16 @@ async function searchAI(query, isFollowUp = false) {
         history: historySnapshot
       })
     });
-
-    // Seamless compatibility fallback if backend only exposes GET /api/medicines
-    if (resp.status === 404) {
-      resp = await fetch(`/api/medicines?q=${encodeURIComponent(cleanQuery)}`);
-    }
-
     const data = await resp.json();
 
     if (!resp.ok) {
       resultsContainer.innerHTML = `
-        <div class="med-detail-card">
+        <div class="med-detail-card result-stagger-item" style="--stagger-idx:0;">
           <div class="rec-card-header">
             <h3>Search Notice</h3>
             <button type="button" id="clear-results-btn" class="btn-link">Clear ✕</button>
           </div>
-          <p style="margin-top:0.5rem;">${escapeHtml(data.error || 'Unable to process this search right now.')}</p>
+          <p>${escapeHtml(data.error || 'Unable to process this search right now.')}</p>
         </div>`;
       document.getElementById('clear-results-btn')?.addEventListener('click', clearSearchResults);
       return;
@@ -340,7 +367,7 @@ async function searchAI(query, isFollowUp = false) {
     searchConversationHistory.push({ role: 'user', text: cleanQuery });
     searchConversationHistory.push({
       role: 'assistant',
-      intentType: data.intentType || (Array.isArray(data.medicines) && data.medicines.length > 0 ? 'medicine' : 'clinical_guidance'),
+      intentType: data.intentType || 'clinical_guidance',
       topic: resolvedTopic,
       text: resolvedSummary
     });
@@ -349,16 +376,17 @@ async function searchAI(query, isFollowUp = false) {
     resultsContainer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   } catch (error) {
     resultsContainer.innerHTML = `
-      <div class="med-detail-card">
+      <div class="med-detail-card result-stagger-item" style="--stagger-idx:0;">
         <div class="rec-card-header">
           <h3>Network Connection Error</h3>
           <button type="button" id="clear-results-btn" class="btn-link">Clear ✕</button>
         </div>
-        <p style="margin-top:0.5rem;">Could not reach the medical AI search server. Please check your internet connection and try again.</p>
+        <p>Could not reach the medical AI search server. Please check your internet connection and try again.</p>
       </div>`;
     document.getElementById('clear-results-btn')?.addEventListener('click', clearSearchResults);
   } finally {
     searchBtn.disabled = false;
+    searchBarWrapper?.classList.remove('is-submitting');
   }
 }
 
@@ -368,7 +396,7 @@ function buildFollowUpSectionHtml(followUpQuestions = []) {
     .join('');
 
   return `
-    <div class="followup-panel">
+    <div class="followup-panel result-stagger-item" style="--stagger-idx:2;">
       <span class="followup-label">Continue Conversational Medical Search</span>
       ${chipsHtml ? `<div class="clarification-chips">${chipsHtml}</div>` : ''}
       <form id="inline-followup-form" class="followup-form">
@@ -409,17 +437,16 @@ function attachSearchInteractiveHandlers() {
 }
 
 function renderSearchPayload(data, searchedQuery) {
-  const hasMedicines = Array.isArray(data.medicines) && data.medicines.length > 0;
-  const intentType = data.intentType || (hasMedicines ? 'medicine' : 'clinical_guidance');
+  const intentType = data.intentType || 'clinical_guidance';
   const langBadge = data.detectedLanguage
     ? `<span class="lang-pill">${escapeHtml(data.detectedLanguage)}</span>`
     : '';
   const interpretedLabel = data.interpretedQuery && data.interpretedQuery.toLowerCase() !== searchedQuery.toLowerCase()
     ? `Interpreted "${escapeHtml(searchedQuery)}" → ${escapeHtml(data.interpretedQuery)}`
-    : `Structured Clinical Result for "${escapeHtml(data.interpretedQuery || searchedQuery)}"`;
+    : `Result for "${escapeHtml(data.interpretedQuery || searchedQuery)}"`;
 
   const toolbarHtml = `
-    <div class="results-toolbar">
+    <div class="results-toolbar result-stagger-item" style="--stagger-idx:0;">
       <span>${interpretedLabel}${langBadge}</span>
       <button type="button" id="clear-results-btn" class="btn-link">Clear Result ✕</button>
     </div>
@@ -432,10 +459,10 @@ function renderSearchPayload(data, searchedQuery) {
 
     resultsContainer.innerHTML = `
       ${toolbarHtml}
-      <article class="med-detail-card">
+      <article class="med-detail-card result-stagger-item" style="--stagger-idx:1;">
         <span class="med-category-tag">Healthcare Specialist Scope</span>
         <h3 class="med-title">${escapeHtml(data.redirect.title)}</h3>
-        <p style="margin-top: 0.6rem; color: #d1fae5;">${escapeHtml(data.redirect.message)}</p>
+        <p style="margin-top: 0.6rem; color: #334155;">${escapeHtml(data.redirect.message)}</p>
         ${examples ? `<div style="margin-top: 1rem;"><span class="followup-label">Try Asking a Medical Question:</span><div class="clarification-chips">${examples}</div></div>` : ''}
       </article>
     `;
@@ -447,7 +474,7 @@ function renderSearchPayload(data, searchedQuery) {
     const d = data.device;
     resultsContainer.innerHTML = `
       ${toolbarHtml}
-      <article class="med-detail-card">
+      <article class="med-detail-card result-stagger-item" style="--stagger-idx:1;">
         <div class="med-card-top">
           <div>
             <span class="med-system-tag">Medical Equipment &amp; Device</span>
@@ -472,7 +499,7 @@ function renderSearchPayload(data, searchedQuery) {
         </div>
         <div class="doctor-advice-banner">
           <strong>Calibration, Safety &amp; Clinical Guidance:</strong> ${escapeHtml(d.safetyAndMaintenance)}
-          <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 0.35rem;">Reference: ${escapeHtml(d.referenceSource || 'MediPulse Medical AI')} • Discuss abnormal home readings with a qualified doctor.</div>
+          <div style="font-size: 0.78rem; color: #475569; margin-top: 0.35rem;">Reference: ${escapeHtml(d.referenceSource || 'MediPulse Medical AI')} • Discuss abnormal home readings with a qualified doctor.</div>
         </div>
       </article>
       ${buildFollowUpSectionHtml(data.followUpQuestions)}
@@ -486,12 +513,12 @@ function renderSearchPayload(data, searchedQuery) {
     const isVet = /veterinary/i.test(g.domainTag || '');
     resultsContainer.innerHTML = `
       ${toolbarHtml}
-      <article class="med-detail-card">
+      <article class="med-detail-card result-stagger-item" style="--stagger-idx:1;">
         <div class="med-card-top">
           <div>
             <span class="med-system-tag">${escapeHtml(g.domainTag || 'Clinical Health Guidance')}</span>
             <h3 class="med-title">${escapeHtml(g.title)}</h3>
-            <p class="med-generic" style="margin-top: 0.4rem; color: #d1fae5;">${escapeHtml(g.overview)}</p>
+            <p class="med-generic" style="margin-top: 0.4rem; color: #1e293b;">${escapeHtml(g.overview)}</p>
           </div>
         </div>
         <div class="med-info-grid">
@@ -510,7 +537,7 @@ function renderSearchPayload(data, searchedQuery) {
         </div>
         <div class="doctor-advice-banner">
           <strong>${isVet ? 'Veterinary Safety Advice:' : 'Medical Safety Advice:'}</strong> ${escapeHtml(g.doctorAdvice)}
-          <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 0.35rem;">Reference: ${escapeHtml(g.referenceSource || 'MediPulse Medical AI')} • Educational information does not replace ${isVet ? 'a licensed veterinarian' : 'a qualified physician'}.</div>
+          <div style="font-size: 0.78rem; color: #475569; margin-top: 0.35rem;">Reference: ${escapeHtml(g.referenceSource || 'MediPulse Medical AI')} • Educational information does not replace ${isVet ? 'a licensed veterinarian' : 'a qualified physician'}.</div>
         </div>
       </article>
       ${buildFollowUpSectionHtml(data.followUpQuestions)}
@@ -523,9 +550,9 @@ function renderSearchPayload(data, searchedQuery) {
   if (medicines.length === 0) {
     resultsContainer.innerHTML = `
       ${toolbarHtml}
-      <div class="med-detail-card">
+      <div class="med-detail-card result-stagger-item" style="--stagger-idx:1;">
         <h3>No specific clinical record matched</h3>
-        <p style="margin-top:0.4rem;color:var(--text-muted);">Try adding a symptom, active ingredient, or system of medicine (Allopathic, Ayurvedic, Homeopathic, or Veterinary) below.</p>
+        <p>Try adding a symptom, active ingredient, or system of medicine (Allopathic, Ayurvedic, Homeopathic, or Veterinary) below.</p>
       </div>
       ${buildFollowUpSectionHtml(data.followUpQuestions)}
     `;
@@ -534,10 +561,10 @@ function renderSearchPayload(data, searchedQuery) {
   }
 
   const noticeBanner = data.notice
-    ? `<div class="rec-disclaimer">${escapeHtml(data.notice)}</div>`
+    ? `<div class="rec-disclaimer result-stagger-item" style="--stagger-idx:1;">${escapeHtml(data.notice)}</div>`
     : '';
 
-  const cardsHtml = medicines.map((med) => {
+  const cardsHtml = medicines.map((med, idx) => {
     const basePrice = Number(med.basePriceINR) || 95.00;
     const isVet = /veterinary/i.test(med.systemOfMedicine || '') || /veterinary/i.test(med.prescriptionStatus || '');
     const pharmacies = Array.isArray(currentLocalityData.nearbyPharmacies)
@@ -554,7 +581,7 @@ function renderSearchPayload(data, searchedQuery) {
         ).join('');
 
     return `
-      <article class="med-detail-card">
+      <article class="med-detail-card result-stagger-item" style="--stagger-idx:${idx + 1};">
         <div class="med-card-top">
           <div>
             <span class="med-system-tag">${escapeHtml(med.systemOfMedicine || 'Allopathic')}</span>
@@ -571,30 +598,15 @@ function renderSearchPayload(data, searchedQuery) {
           </div>
         </div>
         <div class="med-info-grid">
-          <div class="info-panel">
-            <h4>Overview &amp; Mechanism</h4>
-            <p>${escapeHtml(med.description)}</p>
-          </div>
-          <div class="info-panel">
-            <h4>Common Medical / Traditional Uses</h4>
-            <ul>${(med.uses || []).map(u => `<li>${escapeHtml(u)}</li>`).join('')}</ul>
-          </div>
-          <div class="info-panel">
-            <h4>General Dosage Reference</h4>
-            <p>${escapeHtml(med.standardDosage)}</p>
-          </div>
-          <div class="info-panel">
-            <h4>Indications &amp; Supportive Role</h4>
-            <ul>${(med.curableDiseases || []).map(d => `<li>${escapeHtml(d)}</li>`).join('')}</ul>
-          </div>
-          <div class="info-panel side-effects-panel">
-            <h4>Side Effects, Contraindications &amp; Interactions</h4>
-            <ul>${(med.sideEffects || []).map(s => `<li>${escapeHtml(s)}</li>`).join('')}</ul>
-          </div>
+          <div class="info-panel"><h4>Overview &amp; Mechanism</h4><p>${escapeHtml(med.description)}</p></div>
+          <div class="info-panel"><h4>Common Medical / Traditional Uses</h4><ul>${(med.uses || []).map(u => `<li>${escapeHtml(u)}</li>`).join('')}</ul></div>
+          <div class="info-panel"><h4>General Dosage Reference</h4><p>${escapeHtml(med.standardDosage)}</p></div>
+          <div class="info-panel"><h4>Indications &amp; Supportive Role</h4><ul>${(med.curableDiseases || []).map(d => `<li>${escapeHtml(d)}</li>`).join('')}</ul></div>
+          <div class="info-panel side-effects-panel"><h4>Side Effects, Contraindications &amp; Interactions</h4><ul>${(med.sideEffects || []).map(s => `<li>${escapeHtml(s)}</li>`).join('')}</ul></div>
         </div>
         <div class="doctor-advice-banner">
           <strong>Medical Safety &amp; Doctor's Advice:</strong> ${escapeHtml(med.doctorAdvice)}
-          <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 0.35rem;">Reference: ${escapeHtml(med.referenceSource || 'MediPulse Medical AI')} • Consult a qualified physician, Ayurvedic practitioner, or veterinarian before use.</div>
+          <div style="font-size: 0.78rem; color: #475569; margin-top: 0.35rem;">Reference: ${escapeHtml(med.referenceSource || 'MediPulse Medical AI')} • Consult a qualified physician, Ayurvedic practitioner, or veterinarian before use.</div>
         </div>
       </article>
     `;
@@ -604,6 +616,8 @@ function renderSearchPayload(data, searchedQuery) {
   attachSearchInteractiveHandlers();
 }
 
+searchInput.addEventListener('focus', () => searchBarWrapper?.classList.add('is-focused'));
+searchInput.addEventListener('blur', () => searchBarWrapper?.classList.remove('is-focused'));
 searchBtn.addEventListener('click', () => searchAI(searchInput.value, false));
 searchInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
@@ -618,18 +632,52 @@ searchInput.addEventListener('search', () => {
 });
 
 // ============================================================================
-// FLOATING POPUP CHATBOT WIDGET (PRESERVES /api/chat BACKEND & API KEY)
+// CHATBOT WIDGET (SPRING SCALE-AND-FADE POP-UP ANCHORED TO TRIGGER)
 // ============================================================================
-chatFab.addEventListener('click', () => {
+function syncChatOriginFromFab() {
+  if (!chatFab || !chatWindow) return;
+  const fabRect = chatFab.getBoundingClientRect();
+  const winRect = chatWindow.getBoundingClientRect();
+  const fabCenterX = fabRect.left + fabRect.width / 2;
+  const fabCenterY = fabRect.top + fabRect.height / 2;
+  if (winRect.width > 0 && winRect.height > 0) {
+    const ox = Math.max(0, Math.min(100, ((fabCenterX - winRect.left) / winRect.width) * 100));
+    const oy = Math.max(0, Math.min(100, ((fabCenterY - winRect.top) / winRect.height) * 100));
+    chatWindow.style.setProperty('--chat-origin-x', `${ox.toFixed(1)}%`);
+    chatWindow.style.setProperty('--chat-origin-y', `${oy.toFixed(1)}%`);
+  }
+}
+
+function openChatPopup() {
+  if (isChatClosing) return;
   chatFab.classList.add('hidden');
   chatWindow.classList.remove('hidden');
+  chatWindow.classList.remove('is-popup-closing');
+  chatWindow.classList.add('is-popup-entering');
+  syncChatOriginFromFab();
+  void chatWindow.offsetWidth;
+  requestAnimationFrame(() => {
+    chatWindow.classList.remove('is-popup-entering');
+  });
   chatInput.focus();
-});
+}
 
-closeChatBtn.addEventListener('click', () => {
-  chatWindow.classList.add('hidden');
-  chatFab.classList.remove('hidden');
-});
+function closeChatPopup() {
+  if (chatWindow.classList.contains('hidden') || isChatClosing) return;
+  isChatClosing = true;
+  syncChatOriginFromFab();
+  chatWindow.classList.add('is-popup-closing');
+
+  setTimeout(() => {
+    chatWindow.classList.add('hidden');
+    chatWindow.classList.remove('is-popup-closing');
+    chatFab.classList.remove('hidden');
+    isChatClosing = false;
+  }, 220);
+}
+
+chatFab.addEventListener('click', openChatPopup);
+closeChatBtn.addEventListener('click', closeChatPopup);
 
 chatForm.addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -676,63 +724,6 @@ function appendChatMessage(text, className) {
   return div;
 }
 
-// Initialize recommendations and Firebase Auth
-loadRecommendations();
+// Initialize non-blocking recommendations immediately and start Firebase Auth
+loadRecommendations(false);
 initFirebase();
-
-// ============================================================================
-// FUTURISTIC GREEN 3D TILT, PARALLAX & TOUCH RIPPLE ENGINE (UI-ONLY)
-// ============================================================================
-(function initFuturisticGreenFX() {
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-
-  // 1. Neon-Green Dual-Ring Ripple on Every Click/Tap
-  document.addEventListener('pointerdown', (e) => {
-    const wave = document.createElement('span');
-    wave.className = 'touch-ripple-wave';
-    wave.style.left = `${e.clientX}px`;
-    wave.style.top = `${e.clientY}px`;
-    document.body.appendChild(wave);
-    wave.addEventListener('animationend', () => wave.remove());
-  }, { passive: true });
-
-  // 2. Fast 3D Grid Parallax & Card Tilt (Excludes Auth Modal & Chat Popup)
-  let rafPending = false;
-  document.addEventListener('pointermove', (e) => {
-    if (rafPending) return;
-    rafPending = true;
-    requestAnimationFrame(() => {
-      const normX = (e.clientX / window.innerWidth - 0.5) * 38;
-      const normY = (e.clientY / window.innerHeight - 0.5) * 18;
-      document.documentElement.style.setProperty('--px', `${normX.toFixed(1)}px`);
-      document.documentElement.style.setProperty('--py', `${normY.toFixed(1)}px`);
-
-      const card = e.target.closest('.basic-pill-card');
-      if (card) {
-        card.classList.add('tilt-3d-surface');
-        const rect = card.getBoundingClientRect();
-        const relX = (e.clientX - rect.left) / rect.width;
-        const relY = (e.clientY - rect.top) / rect.height;
-        const rotateY = (relX - 0.5) * 9;
-        const rotateX = (0.5 - relY) * 8;
-
-        card.style.setProperty('--rx', `${rotateX.toFixed(2)}deg`);
-        card.style.setProperty('--ry', `${rotateY.toFixed(2)}deg`);
-        card.style.setProperty('--tz', '12px');
-        card.style.setProperty('--mx', `${(relX * 100).toFixed(1)}%`);
-        card.style.setProperty('--my', `${(relY * 100).toFixed(1)}%`);
-      }
-      rafPending = false;
-    });
-  }, { passive: true });
-
-  // 3. Smooth Spring Reset on Pointer Exit
-  document.addEventListener('pointerout', (e) => {
-    const card = e.target.closest('.basic-pill-card');
-    if (card && !card.contains(e.relatedTarget)) {
-      card.style.setProperty('--rx', '0deg');
-      card.style.setProperty('--ry', '0deg');
-      card.style.setProperty('--tz', '0px');
-    }
-  }, { passive: true });
-})();
