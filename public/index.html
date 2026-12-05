@@ -8,6 +8,13 @@
 </head>
 <body>
 
+  <!-- FAST FLOATING FUTURISTIC BIO-PARTICLES LAYER -->
+  <div class="bg-particles" aria-hidden="true">
+    <span></span><span></span><span></span><span></span>
+    <span></span><span></span><span></span><span></span>
+    <span></span><span></span><span></span><span></span>
+  </div>
+
   <!-- AUTHENTICATION MODAL (GOOGLE SIGN-IN ONLY) -->
   <div id="auth-modal" class="modal-overlay" aria-modal="true" role="dialog">
     <div class="modal-card">
@@ -50,6 +57,7 @@
   <!-- MAIN CONTENT -->
   <main class="container main-content">
     <section class="search-hero">
+      <div class="hud-badge">LIVE BIO-AI TELEMETRY</div>
       <h2>Universal Medical AI Search</h2>
       <p class="hero-sub">Ask anything about Allopathic, Ayurvedic, Homeopathic, or Veterinary medicines, medical equipment, symptoms, or healthcare—in English or Hinglish.</p>
       <div class="search-bar-wrapper">
@@ -57,7 +65,7 @@
         <button id="search-btn" class="btn btn-primary search-btn" type="button">Ask Medical AI</button>
       </div>
 
-      <!-- CONVERSATIONAL AI SEARCH RESULTS RENDERED IMMEDIATELY BELOW SEARCH BAR -->
+      <!-- STRUCTURED BLOCK SEARCH RESULTS -->
       <section aria-label="Search Results" class="immediate-results-section">
         <div id="medicine-results-container" class="medicine-results-grid"></div>
       </section>
@@ -78,25 +86,30 @@
     </section>
   </main>
 
-  <!-- CIRCULAR CHAT FAB -->
-  <button id="chat-fab" class="chat-fab" aria-label="Open Chat">
-    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path></svg>
+  <!-- ALWAYS-VISIBLE FLOATING CIRCULAR CHATBOT BUTTON -->
+  <button id="chat-fab" class="chat-fab" type="button" aria-label="Open MediBot AI Chat" title="Chat with MediBot AI">
+    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path>
+    </svg>
   </button>
 
-  <!-- SQUARE CHAT WINDOW -->
-  <div id="chat-window" class="chat-window hidden">
+  <!-- COMPACT FLOATING POPUP CHAT WINDOW -->
+  <div id="chat-window" class="chat-window hidden" role="dialog" aria-label="MediBot AI Assistant">
     <div class="chatbot-header">
       <div class="chatbot-title-group">
         <span class="ai-status-dot"></span>
-        <strong>MediBot AI</strong>
+        <div>
+          <strong>MediBot AI</strong>
+          <span class="chatbot-sub">Online • Medical Assistant</span>
+        </div>
       </div>
-      <button id="close-chat-btn" class="close-btn" type="button" aria-label="Close Chat">✖</button>
+      <button id="close-chat-btn" class="close-btn" type="button" aria-label="Close Chat">✕</button>
     </div>
     <div id="chat-messages" class="chat-messages">
       <div class="chat-bubble bot-bubble">Hello! I can answer general everyday questions or provide structured medical info in English or Hinglish. How can I help you?</div>
     </div>
     <form id="chat-form" class="chat-input-bar">
-      <input type="text" id="chat-input" placeholder="Type your message..." autocomplete="off" required />
+      <input type="text" id="chat-input" placeholder="Ask MediBot AI..." autocomplete="off" required />
       <button type="submit" class="btn btn-primary chat-send-btn">Send</button>
     </form>
   </div>
