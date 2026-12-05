@@ -659,12 +659,12 @@ loadRecommendations();
 initFirebase();
 
 // ============================================================================
-// 3D INTERACTIVE TILT, PARALLAX & TOUCH RIPPLE ENGINE (UI-ONLY ENHANCEMENT)
+// 3D SCROLL REVEAL, PARALLAX, TILT & TOUCH RIPPLE ENGINE (UI-ONLY LAYER)
 // ============================================================================
-(function init3dTouchInteractions() {
+(function init3dPresentationEngine() {
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
-  // 1. Touch & Click Ripple Wave on Every User Interaction
+  // 1. Dual-Ring Touch & Click Ripple Burst on Every User Interaction
   document.addEventListener('pointerdown', (e) => {
     const wave = document.createElement('span');
     wave.className = 'touch-ripple-wave';
@@ -674,14 +674,38 @@ initFirebase();
     wave.addEventListener('animationend', () => wave.remove());
   }, { passive: true });
 
-  // 2. Subtle 3D Grid Floor Parallax & Card Tilt (Excludes Auth Modal)
+  // 2. Scroll-Triggered Reveal Observer for Sections & Cards
+  const revealObserver = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (entry.isIntersecting) {
+        entry.target.classList.remove('scroll-reveal-pending');
+        entry.target.classList.add('scroll-reveal-visible');
+        revealObserver.unobserve(entry.target);
+      }
+    });
+  }, { threshold: 0.08, rootMargin: '0px 0px -20px 0px' });
+
+  function registerRevealTargets() {
+    document.querySelectorAll('.recommendations-wrapper, .rec-disclaimer').forEach((el) => {
+      if (!el.dataset.revealBound) {
+        el.dataset.revealBound = '1';
+        el.classList.add('scroll-reveal-pending');
+        revealObserver.observe(el);
+      }
+    });
+  }
+  registerRevealTargets();
+
+  // 3. Subtle 3D Grid Floor Parallax & Card Tilt (Excludes Auth Modal for Safe Clicks)
   let rafPending = false;
   document.addEventListener('pointermove', (e) => {
     if (rafPending) return;
     rafPending = true;
     requestAnimationFrame(() => {
-      const normX = (e.clientX / window.innerWidth - 0.5) * 28;
+      const normX = (e.clientX / window.innerWidth - 0.5) * 32;
+      const normY = (e.clientY / window.innerHeight - 0.5) * 14;
       document.documentElement.style.setProperty('--px', `${normX.toFixed(1)}px`);
+      document.documentElement.style.setProperty('--py', `${normY.toFixed(1)}px`);
 
       const card = e.target.closest('.basic-pill-card, .med-detail-card');
       if (card) {
@@ -702,7 +726,7 @@ initFirebase();
     });
   }, { passive: true });
 
-  // 3. Smooth Spring Reset When Pointer Leaves a 3D Card
+  // 4. Smooth Spring Reset When Pointer Leaves a 3D Card
   document.addEventListener('pointerout', (e) => {
     const card = e.target.closest('.basic-pill-card, .med-detail-card');
     if (card && !card.contains(e.relatedTarget)) {
