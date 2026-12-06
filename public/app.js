@@ -300,7 +300,6 @@ async function searchAI(query, isFollowUp = false) {
       })
     });
 
-    // Seamless compatibility fallback if backend only exposes GET /api/medicines
     if (resp.status === 404) {
       resp = await fetch(`/api/medicines?q=${encodeURIComponent(cleanQuery)}`);
     }
@@ -686,7 +685,6 @@ initFirebase();
 (function initFuturisticGreenFX() {
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
-  // 1. Neon-Green Dual-Ring Ripple on Every Click/Tap
   document.addEventListener('pointerdown', (e) => {
     const wave = document.createElement('span');
     wave.className = 'touch-ripple-wave';
@@ -696,7 +694,6 @@ initFirebase();
     wave.addEventListener('animationend', () => wave.remove());
   }, { passive: true });
 
-  // 2. Fast 3D Grid Parallax & Card Tilt (Excludes Auth Modal & Chat Popup)
   let rafPending = false;
   document.addEventListener('pointermove', (e) => {
     if (rafPending) return;
@@ -726,7 +723,6 @@ initFirebase();
     });
   }, { passive: true });
 
-  // 3. Smooth Spring Reset on Pointer Exit
   document.addEventListener('pointerout', (e) => {
     const card = e.target.closest('.basic-pill-card');
     if (card && !card.contains(e.relatedTarget)) {
@@ -735,4 +731,42 @@ initFirebase();
       card.style.setProperty('--tz', '0px');
     }
   }, { passive: true });
+})();
+
+// ============================================================================
+// PERIODIC RED SPARK BURSTS FOR INJECTION CHATBOT BUTTON (UI-ONLY)
+// ============================================================================
+(function initInjectionRedSparks() {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+  function emitRedSparks(count = 7) {
+    const fab = document.getElementById('chat-fab');
+    if (!fab || fab.classList.contains('hidden')) return;
+    const rect = fab.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return;
+
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+
+    for (let i = 0; i < count; i++) {
+      const spark = document.createElement('span');
+      spark.className = 'red-spark-particle';
+      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.5;
+      const dist = 30 + Math.random() * 28;
+      const dx = Math.cos(angle) * dist;
+      const dy = Math.sin(angle) * dist - 8;
+      const size = (4 + Math.random() * 4).toFixed(1);
+
+      spark.style.left = `${cx.toFixed(1)}px`;
+      spark.style.top = `${cy.toFixed(1)}px`;
+      spark.style.setProperty('--dx', `${dx.toFixed(1)}px`);
+      spark.style.setProperty('--dy', `${dy.toFixed(1)}px`);
+      spark.style.setProperty('--spark-size', `${size}px`);
+      document.body.appendChild(spark);
+      spark.addEventListener('animationend', () => spark.remove());
+    }
+  }
+
+  setInterval(() => emitRedSparks(7), 2200);
+  document.getElementById('chat-fab')?.addEventListener('click', () => emitRedSparks(10));
 })();
