@@ -734,12 +734,12 @@ initFirebase();
 })();
 
 // ============================================================================
-// PERIODIC RED SPARK BURSTS FOR INJECTION CHATBOT BUTTON (UI-ONLY)
+// HIGH-INTENSITY PERIODIC RED SPARK BURSTS FOR INJECTION BUTTON (UI-ONLY)
 // ============================================================================
 (function initInjectionRedSparks() {
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
-  function emitRedSparks(count = 7) {
+  function emitRedSparks(count = 14) {
     const fab = document.getElementById('chat-fab');
     if (!fab || fab.classList.contains('hidden')) return;
     const rect = fab.getBoundingClientRect();
@@ -751,11 +751,11 @@ initFirebase();
     for (let i = 0; i < count; i++) {
       const spark = document.createElement('span');
       spark.className = 'red-spark-particle';
-      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.5;
-      const dist = 30 + Math.random() * 28;
+      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
+      const dist = 48 + Math.random() * 44;
       const dx = Math.cos(angle) * dist;
-      const dy = Math.sin(angle) * dist - 8;
-      const size = (4 + Math.random() * 4).toFixed(1);
+      const dy = Math.sin(angle) * dist - 10;
+      const size = (5 + Math.random() * 5).toFixed(1);
 
       spark.style.left = `${cx.toFixed(1)}px`;
       spark.style.top = `${cy.toFixed(1)}px`;
@@ -767,6 +767,9 @@ initFirebase();
     }
   }
 
-  setInterval(() => emitRedSparks(7), 2200);
-  document.getElementById('chat-fab')?.addEventListener('click', () => emitRedSparks(10));
+  // Frequent noticeable bursts every 1.25 seconds + extra burst on hover/click
+  setInterval(() => emitRedSparks(14), 1250);
+  const fabEl = document.getElementById('chat-fab');
+  fabEl?.addEventListener('mouseenter', () => emitRedSparks(16));
+  fabEl?.addEventListener('click', () => emitRedSparks(20));
 })();
